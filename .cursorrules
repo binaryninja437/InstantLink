@@ -1,0 +1,100 @@
+# InstantLink Project Rules
+
+## Project Overview
+InstantLink is a mobile-first Instagram DM automation platform. When users comment a keyword on an Instagram post, we automatically send them a DM with a link.
+
+## Tech Stack
+- **Backend**: Node.js, Express, Prisma ORM, PostgreSQL, Redis, Bull queues
+- **Frontend**: React 18, Vite, Tailwind CSS, React Query, Zustand
+- **APIs**: Meta/Instagram Graph API
+
+## Project Structure
+```
+instantlink/
+├── backend/           # Express API server
+│   ├── src/
+│   │   ├── controllers/   # Request handlers
+│   │   ├── middleware/    # Auth, error handling
+│   │   ├── routes/        # API routes
+│   │   ├── services/      # Business logic (Instagram API, queues)
+│   │   └── utils/         # Helpers (logger, database)
+│   └── prisma/           # Database schema
+├── frontend/          # React PWA
+│   └── src/
+│       ├── components/   # Reusable UI components
+│       ├── pages/        # Page components
+│       ├── context/      # Zustand stores
+│       └── services/     # API client
+└── docker-compose.db.yml  # PostgreSQL + Redis
+```
+
+## Key Commands
+```bash
+npm run dev          # Start backend + frontend
+npm run db:start     # Start PostgreSQL + Redis containers
+npm run db:stop      # Stop database containers
+npm run db:studio    # Open Prisma Studio (database GUI)
+npm run migrate      # Run database migrations
+```
+
+## Database Connection
+- PostgreSQL: `postgresql://instantlink:instantlink_dev_2024@localhost:5432/instantlink`
+- Redis: `redis://localhost:6379`
+
+## API Endpoints
+- `POST /api/auth/register` - Register user
+- `POST /api/auth/login` - Login user
+- `GET /api/auth/me` - Get current user
+- `GET /api/automations` - List automations
+- `POST /api/automations` - Create automation
+- `POST /api/webhook/instagram` - Instagram webhook handler
+
+## Code Style
+- Use async/await for asynchronous code
+- Controllers handle HTTP, services handle business logic
+- Use Prisma for all database operations
+- Frontend uses React Query for server state
+- Use Tailwind CSS classes for styling
+- Mobile-first responsive design
+
+## Important Files
+- `backend/prisma/schema.prisma` - Database schema (User, InstagramAccount, Automation, DmLog, Contact)
+- `backend/src/services/instagramService.js` - Instagram API wrapper
+- `backend/src/services/dmQueueService.js` - Rate-limited DM queue (200/hour limit)
+- `frontend/src/context/authStore.js` - Auth state management
+
+## Environment Variables (backend/.env)
+Required:
+- DATABASE_URL - PostgreSQL connection string
+- REDIS_URL - Redis connection string
+- JWT_SECRET - JWT signing secret
+- META_APP_ID - Meta app ID (for Instagram)
+- META_APP_SECRET - Meta app secret
+
+## Testing the App
+1. Start databases: `npm run db:start`
+2. Run migrations: `cd backend && npx prisma migrate dev`
+3. Start servers: `npm run dev`
+4. Open http://localhost:5173
+
+## Common Tasks
+
+### Add a new API endpoint
+1. Create route in `backend/src/routes/`
+2. Create controller in `backend/src/controllers/`
+3. Add route to `backend/src/index.js`
+
+### Add a new database table
+1. Edit `backend/prisma/schema.prisma`
+2. Run `npx prisma migrate dev --name <migration_name>`
+3. Run `npx prisma generate`
+
+### Add a new frontend page
+1. Create component in `frontend/src/pages/`
+2. Add route in `frontend/src/App.jsx`
+
+## Instagram API Notes
+- Rate limit: 200 DMs per hour per account
+- 24-hour messaging window required
+- Requires Business/Creator account + Facebook Page
+- App Review required for instagram_manage_messages permission

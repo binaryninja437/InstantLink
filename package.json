@@ -1,0 +1,40 @@
+{
+  "name": "instantlink",
+  "version": "1.0.0",
+  "description": "Mobile-first Instagram DM automation for creators",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "setup": "npm install && cd backend && npm install && cd ../frontend && npm install && echo '✅ Dependencies installed! Run: npm run db:start'",
+    "dev": "concurrently --names \"API,WEB\" --prefix-colors \"blue.bold,magenta.bold\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build": "cd frontend && npm run build",
+    "start": "cd backend && npm start",
+    "db:start": "docker-compose -f docker-compose.db.yml up -d && echo '✅ Databases started! PostgreSQL:5432 Redis:6379'",
+    "db:stop": "docker-compose -f docker-compose.db.yml down",
+    "db:reset": "docker-compose -f docker-compose.db.yml down -v && docker-compose -f docker-compose.db.yml up -d && sleep 3 && npm run migrate",
+    "db:studio": "cd backend && npx prisma studio",
+    "migrate": "cd backend && npx prisma migrate dev",
+    "migrate:deploy": "cd backend && npx prisma migrate deploy",
+    "generate": "cd backend && npx prisma generate",
+    "docker:up": "docker-compose up -d --build",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
+  },
+  "keywords": [
+    "instagram",
+    "automation",
+    "dm",
+    "creators",
+    "social-media"
+  ],
+  "author": "InstantLink Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

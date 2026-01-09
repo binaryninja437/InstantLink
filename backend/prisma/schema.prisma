@@ -1,0 +1,289 @@
+// InstantLink Database Schema
+// Using Prisma ORM with PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User account (our platform user)
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  passwordHash      String?   // Null if using only OAuth
+  name              String?
+  avatarUrl         String?
+  
+  // Subscription
+  plan              Plan      @default(FREE)
+  dmsSentThisMonth  Int       @default(0)
+  contactsCount     Int       @default(0)
+  monthlyResetDate  DateTime  @default(now())
+  
+  // Timestamps
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  lastLoginAt       DateTime?
+  
+  // Relations
+  instagramAccounts InstagramAccount[]
+  automations       Automation[]
+  contacts          Contact[]
+  dmLogs            DmLog[]
+  
+  @@index([email])
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+// Connected Instagram Business/Creator Account
+model InstagramAccount {
+  id                    String    @id @default(uuid())
+  
+  // Instagram Data
+  instagramId           String    @unique  // Instagram's user ID
+  username              String
+  name                  String?
+  profilePictureUrl     String?
+  followersCount        Int       @default(0)
+  accountType           String?   // BUSINESS or CREATOR
+  
+  // Access Tokens (encrypted)
+  accessToken           String    // Short-lived or long-lived token
+  accessTokenExpiresAt  DateTime?
+  
+  // Facebook Page connection (required by Meta)
+  facebookPageId        String?
+  facebookPageName      String?
+  
+  // Status
+  isActive              Boolean   @default(true)
+  lastSyncAt            DateTime?
+  
+  // Timestamps
+  connectedAt           DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  // Relations
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  automations           Automation[]
+  posts                 InstagramPost[]
+  dmLogs                DmLog[]
+  
+  @@index([userId])
+  @@index([instagramId])
+}
+
+// Tracked Instagram Posts/Reels
+model InstagramPost {
+  id                String    @id @default(uuid())
+  
+  // Instagram Data
+  instagramMediaId  String    @unique  // Instagram's media ID
+  mediaType         MediaType
+  caption           String?
+  mediaUrl          String?
+  thumbnailUrl      String?
+  permalink         String?
+  
+  // Stats
+  commentsCount     Int       @default(0)
+  likesCount        Int       @default(0)
+  
+  // Timestamps
+  postedAt          DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  // Relations
+  instagramAccountId String
+  instagramAccount   InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  automations        Automation[]
+  
+  @@index([instagramAccountId])
+  @@index([instagramMediaId])
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  CAROUSEL
+  REEL
+  STORY
+}
+
+// Automation Rules (keyword -> DM mapping)
+model Automation {
+  id                String    @id @default(uuid())
+  
+  // Configuration
+  name              String?   // User-friendly name
+  keywords          String[]  // Array of trigger keywords
+  useFuzzyMatch     Boolean   @default(true)
+  
+  // DM Content
+  dmMessage         String    // The message to send
+  dmLink            String?   // Optional link to include
+  includeButton     Boolean   @default(true)
+  buttonText        String?   @default("Get Link")
+  
+  // Additional Features
+  askForFollow      Boolean   @default(false)
+  collectEmail      Boolean   @default(false)
+  publicReply       String?   // Optional public comment reply
+  
+  // Targeting
+  targetType        AutomationTarget @default(SPECIFIC_POST)
+  
+  // Stats
+  triggerCount      Int       @default(0)
+  dmsSentCount      Int       @default(0)
+  clicksCount       Int       @default(0)
+  
+  // Status
+  isActive          Boolean   @default(true)
+  
+  // Timestamps
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  // Relations
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  instagramAccountId String
+  instagramAccount   InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  
+  // Can be linked to specific post or all posts
+  instagramPostId   String?
+  instagramPost     InstagramPost? @relation(fields: [instagramPostId], references: [id], onDelete: SetNull)
+  
+  dmLogs            DmLog[]
+  
+  @@index([userId])
+  @@index([instagramAccountId])
+  @@index([isActive])
+}
+
+enum AutomationTarget {
+  SPECIFIC_POST   // Only this post
+  ALL_POSTS       // All posts from this account
+  NEXT_POST       // Next post (one-time)
+}
+
+// Contact/Lead captured through DMs
+model Contact {
+  id                String    @id @default(uuid())
+  
+  // Instagram User Data
+  instagramUserId   String    // Instagram Scoped User ID (IGSID)
+  username          String?
+  name              String?
+  profilePictureUrl String?
+  
+  // Captured Data
+  email             String?
+  isFollower        Boolean   @default(false)
+  
+  // Engagement
+  firstInteractionAt DateTime @default(now())
+  lastInteractionAt  DateTime @default(now())
+  interactionCount   Int      @default(1)
+  
+  // Timestamps
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  // Relations
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dmLogs            DmLog[]
+  
+  @@unique([userId, instagramUserId])
+  @@index([userId])
+  @@index([instagramUserId])
+}
+
+// DM Send Log (for analytics and debugging)
+model DmLog {
+  id                String    @id @default(uuid())
+  
+  // What triggered it
+  triggerType       TriggerType
+  triggerKeyword    String?
+  commentText       String?   // Original comment that triggered
+  commentId         String?   // Instagram comment ID
+  
+  // DM Details
+  dmMessage         String
+  dmLink            String?
+  
+  // Status
+  status            DmStatus  @default(QUEUED)
+  errorMessage      String?
+  
+  // Timestamps
+  triggeredAt       DateTime  @default(now())
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  clickedAt         DateTime?
+  
+  // Relations
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  instagramAccountId String
+  instagramAccount   InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  
+  automationId      String?
+  automation        Automation? @relation(fields: [automationId], references: [id], onDelete: SetNull)
+  
+  contactId         String?
+  contact           Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  
+  @@index([userId])
+  @@index([instagramAccountId])
+  @@index([status])
+  @@index([triggeredAt])
+}
+
+enum TriggerType {
+  COMMENT
+  STORY_REPLY
+  STORY_MENTION
+  DIRECT_MESSAGE
+}
+
+enum DmStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  FAILED
+  RATE_LIMITED
+}
+
+// Webhook Event Log (for debugging Meta webhooks)
+model WebhookLog {
+  id          String    @id @default(uuid())
+  
+  eventType   String    // comments, messages, etc.
+  payload     Json      // Raw webhook payload
+  processed   Boolean   @default(false)
+  error       String?
+  
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  
+  @@index([eventType])
+  @@index([receivedAt])
+}
